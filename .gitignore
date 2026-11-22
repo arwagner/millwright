@@ -14,3 +14,6 @@ terraform.tfstate*
 
 # Fiddlesticks is rsynced here by its own deploy workflow (fiddlesticks .github/workflows/deploy.yml)
 sites/fiddlesticks/
+
+# Empirica is rsynced here by the empirica repo's `npm run deploy` (chg-010)
+sites/empirica/

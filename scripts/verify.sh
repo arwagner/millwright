@@ -19,12 +19,12 @@ check feat-001/AC-1 "provider pinned = 0.1.22"      grep -q 'version = "= 0.1.22
 check feat-001/AC-1 "no hostinger_vps resource"     bash -c '! grep -q "resource \"hostinger_vps\"" terraform/*.tf'
 check feat-001/AC-1 "ssh key ref ends in .pub"      bash -c 'grep -q "file(\"~/.ssh/id_ed25519.pub\")" terraform/ssh.tf && ! grep -E "file\(.*id_ed25519\"\)" terraform/ssh.tf'
 
-# ---- feat-001/AC-2: exactly the nine records (chg-002 tiamat, chg-003 practice, chg-006 gandalf, chg-007 factory), all -> the box IP
-check feat-001/AC-2 "exactly 9 dns records"         bash -c '[ "$(grep -c "resource \"hostinger_dns_record\"" terraform/dns.tf)" = 9 ]'
-for n in '"@"' '"www"' '"todo"' '"exploring-elan"' '"fiddlesticks"' '"tiamat"' '"practice"' '"gandalf"' '"factory"'; do
+# ---- feat-001/AC-2: exactly the ten records (chg-002 tiamat, chg-003 practice, chg-006 gandalf, chg-007 factory, chg-010 empirica), all -> the box IP
+check feat-001/AC-2 "exactly 10 dns records"        bash -c '[ "$(grep -c "resource \"hostinger_dns_record\"" terraform/dns.tf)" = 10 ]'
+for n in '"@"' '"www"' '"todo"' '"exploring-elan"' '"fiddlesticks"' '"tiamat"' '"practice"' '"gandalf"' '"factory"' '"empirica"'; do
   check feat-001/AC-2 "record name $n"              grep -q "name  = $n" terraform/dns.tf
 done
-check feat-001/AC-2 "all records -> 187.124.159.132" bash -c '[ "$(grep -c "value = local.ip" terraform/dns.tf)" = 9 ] && grep -q "ip   = \"187.124.159.132\"" terraform/dns.tf'
+check feat-001/AC-2 "all records -> 187.124.159.132" bash -c '[ "$(grep -c "value = local.ip" terraform/dns.tf)" = 10 ] && grep -q "ip   = \"187.124.159.132\"" terraform/dns.tf'
 
 # ---- feat-001/AC-3: bootstrap syntax + docker, ufw, keys, clone, sshd
 check feat-001/AC-3 "bash -n bootstrap.sh"          bash -n bootstrap.sh
@@ -71,7 +71,7 @@ assert \"myron-auth\" in json.load(sys.stdin).get(\"volumes\",{})
 
 # ---- feat-001/AC-5: caddyfile valid, five hostnames + www redirect
 check feat-001/AC-5 "caddy validate"                docker run --rm -v "$PWD/caddy/Caddyfile":/etc/caddy/Caddyfile:ro caddy:2 caddy validate --config /etc/caddy/Caddyfile
-for h in vawagners.cloud todo.vawagners.cloud exploring-elan.vawagners.cloud fiddlesticks.vawagners.cloud tiamat.vawagners.cloud practice.vawagners.cloud gandalf.vawagners.cloud factory.vawagners.cloud; do
+for h in vawagners.cloud todo.vawagners.cloud exploring-elan.vawagners.cloud fiddlesticks.vawagners.cloud tiamat.vawagners.cloud practice.vawagners.cloud gandalf.vawagners.cloud factory.vawagners.cloud empirica.vawagners.cloud; do
   check feat-001/AC-5 "site $h"                     grep -q "^$h" caddy/Caddyfile
 done
 check feat-001/AC-5 "www redirects to apex"         bash -c 'grep -A1 "^www.vawagners.cloud" caddy/Caddyfile | grep -q "redir https://vawagners.cloud"'
@@ -281,6 +281,10 @@ check feat-001/AC-8 "litellm keys via env only"     bash -c '[ "$(grep -c "os.en
 check feat-001/AC-8 "no practice data or private notation tracked" bash -c '! git ls-files | grep -E "\.(sqlite|sqlite-journal|mscz|musicxml)$|(^|/)retired\.json$" | grep .'
 check feat-001/AC-8 "no gandalf data tracked"       bash -c '! git ls-files | grep -E "(^|/)gandalf[^/]*\.db$|\.db\.manifest\.json$|\.db-(wal|shm)$" | grep .'
 check feat-001/AC-8 "no secret VALUES assigned in tracked files" bash -c '! git ls-files -z 2>/dev/null | xargs -0 grep -lE "(TODO_TOKEN|DISCORD_BOT_TOKEN|OPENROUTER_API_KEY|LITELLM_MASTER_KEY|CHANNEL_WHITELIST|DM_WHITELIST)=[A-Za-z0-9]" 2>/dev/null | grep .'
+
+# ---- feat-001/AC-28 (chg-010): empirica, static from sites/empirica, delivered by its own repo
+check feat-001/AC-28 "empirica block" bash -c 'b=$(sed -n "/^empirica.vawagners.cloud {/,/^}/p" caddy/Caddyfile); echo "$b" | grep -q "root \* /srv/sites/empirica" && echo "$b" | grep -q "try_files {path} /index.html" && echo "$b" | grep -q immutable'
+check feat-001/AC-28 "sites/empirica git-ignored" bash -c 'grep -qx "sites/empirica/" .gitignore'
 
 # ---- feat-001/AC-9: README runbook + MCP snippet + two-file note
 check feat-001/AC-9 "nine-step runbook"             bash -c 'grep -q "^9\. " README.md && grep -q "Rebuild runbook" README.md'

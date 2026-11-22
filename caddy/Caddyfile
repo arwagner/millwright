@@ -47,6 +47,20 @@ fiddlesticks.vawagners.cloud {
 	file_server
 }
 
+# chg-010: Empirica, the virtual science lab (static Vite build). The empirica repo's
+# deploy workflow (`npm run deploy`, every push to main) rsyncs dist/ into sites/empirica
+# (git-ignored here).
+empirica.vawagners.cloud {
+	root * /srv/sites/empirica
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	# Revalidate the page every load so a deploy never strands a stale index.html.
+	@page not path /assets/*
+	header @page Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}
+
 # chg-002: Tiamat campaign wiki. Built and rsync'd from the laptop by the wiki's
 # deploy.sh into /var/www/tiamat; pages are <name>.html served at /<name>.
 tiamat.vawagners.cloud {

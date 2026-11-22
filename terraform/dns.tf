@@ -83,3 +83,12 @@ resource "hostinger_dns_record" "factory" {
   value = local.ip
   ttl   = 300
 }
+
+resource "hostinger_dns_record" "empirica" {
+  # chg-010: Empirica, the virtual science lab (static, rsync'd by the empirica repo).
+  zone  = local.zone
+  name  = "empirica"
+  type  = "A"
+  value = local.ip
+  ttl   = 300
+}

@@ -13,6 +13,7 @@ no credentials. Secrets live in Dropbox, never here.
 | todo.vawagners.cloud | reverse proxy to todo:8787 |
 | exploring-elan.vawagners.cloud | static client `dist`, `/api/*` to myron-api:3001 |
 | fiddlesticks.vawagners.cloud | static, `sites/fiddlesticks` (rsynced by the fiddlesticks repo's deploy workflow on every merge to main; not in this repo) |
+| empirica.vawagners.cloud | static, `sites/empirica` (rsynced by the empirica repo's deploy workflow on every push to main; not in this repo) |
 | tiamat.vawagners.cloud | static, `/var/www/tiamat` (rsync'd by the Tiamat wiki's `deploy.sh`) |
 | practice.vawagners.cloud | basic auth or the sign-in cookie, then proxy to practice:8770 (piano practice app; see [Practice](#practice)) |
 | gandalf.vawagners.cloud | proxy to gandalf:3000; the app's own accounts (tabletop app; see [Gandalf](#gandalf)) |
@@ -26,7 +27,7 @@ bootstrap.sh      blank box -> Compose host (4 GB swap, docker, ufw, sshd harden
 compose.yaml      caddy, todo, myron-api, myron-bot, practice, practice-convert, gandalf, aint-farm; litellm commented out
 caddy/Caddyfile   TLS (ACME), static sites, reverse proxies
 caddy/practice-signin/  the practice sign-in page (chg-004), mounted into caddy
-sites/            vawagners static content; fiddlesticks is deployed here by its own repo (git-ignored), tiamat lives in its own repo
+sites/            vawagners static content; fiddlesticks and empirica are deployed here by their own repos (git-ignored), tiamat lives in its own repo
 litellm/          cold storage; every key comes from env
 scripts/          rebuild.sh, backup.sh, verify.sh, launchd plist; practice-{backup,restore,auth}.sh; gandalf-{backup,restore}.sh
 spec/             spec-flow workspace (specs, plans, gates)
@@ -49,6 +50,7 @@ spec/             spec-flow workspace (specs, plans, gates)
    MusicXML sidecars).
    Deliver Gandalf without starting it, in the Gandalf repo:
    `deploy/deploy.sh --host root@187.124.159.132 --rev <reviewed commit> --no-start`.
+   Deploy Empirica: `npm run deploy` in the empirica repo (or let its workflow redeploy on the next push to main).
    Deliver aint-farm (it starts; a fresh one holds no data yet), in the aint-farm repo:
    `deploy/deploy.sh --host root@187.124.159.132 --tag <current release tag>`.
 6. Copy secret env files from `~/Dropbox/andrew/secrets/millwright/` to `/srv/secrets/` (this includes
