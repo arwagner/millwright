@@ -16,5 +16,5 @@ with the app's first AI feature).
 
 ## Status
 - [x] implemented & verified offline (verify.sh)
-- [ ] live: pull, recreate gandalf, check it reaches the internet
+- [x] live: pull, recreate gandalf, check it reaches the internet (2026-11-27: api.anthropic.com answers; todo does not resolve)
 - [ ] folded into the feature's spec.md (after review)
