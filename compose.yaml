@@ -248,7 +248,10 @@ services:
       # Local volume: SQLite needs a local filesystem.
       - gandalf-db:/data
     networks:
+      # caddy reaches it here.
       - gandalf
+      # chg-012: its own route out (the AI provider's API), shared with no other service.
+      - gandalf-out
     expose:
       - "3000"
     # Box: 2 cores, 7.8 GB, swap off limits (memswap_limit).
@@ -310,6 +313,8 @@ networks:
   # chg-006: internal — no route out, no host port; only caddy and gandalf are attached.
   gandalf:
     internal: true
+  # chg-012: Gandalf's route out. Only gandalf is attached, so it reaches the internet but no other service.
+  gandalf-out:
 
 volumes:
   todo-data:

@@ -261,8 +261,9 @@ builds on the box from that repo's own multi-stage Dockerfile.
 - **Auth**: the app's own email/password accounts, stored in its SQLite database. Caddy adds TLS and HSTS
   only. `NODE_ENV: production` makes the session cookie Secure; `TRUST_PROXY: "1"` makes the client address
   the real one behind caddy (exactly one proxy).
-- **Network**: `gandalf` sits only on the internal `gandalf` network (with caddy): no host port, no route
-  out.
+- **Network**: caddy reaches `gandalf` on the internal `gandalf` network; no host port. Its route out (the AI
+  provider's API) is its own `gandalf-out` network, which no other service joins, so it can't reach the
+  others (chg-012).
 - **Data**: the `gandalf-db` volume, mounted at `/data`, holds `gandalf.db` (`DATABASE_PATH`). Not backed
   up, by decision: a rebuild or a lost volume starts it empty.
 - **Memory**: 512 MB with no swap, one CPU.

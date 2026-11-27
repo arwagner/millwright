@@ -46,7 +46,7 @@ nightly backup.
   fiddlesticks.vawagners.cloud (static), tiamat.vawagners.cloud (static, from the host path
   `/var/www/tiamat`, delivered by the Tiamat wiki's `deploy.sh`), practice.vawagners.cloud (Caddy
   basic auth, then proxy to practice:8770 on an internal-only network; chg-003), gandalf.vawagners.cloud
-  (proxy to gandalf:3000 on an internal-only network; the app's own accounts; delivered by the gandalf
+  (proxy to gandalf:3000 on an internal-only network, with its own route out on `gandalf-out` (chg-012); the app's own accounts; delivered by the gandalf
   repo's deploy workflow through a forced-command key; chg-006, chg-011),
   factory.vawagners.cloud (proxy to aint-farm:3000; GitHub App webhooks verified by the app; chg-007),
   empirica.vawagners.cloud (static, `sites/empirica`, delivered by the empirica repo's deploy; chg-010).

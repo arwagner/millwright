@@ -143,7 +143,7 @@ assert {\"practice-convert-in\",\"practice-convert-out\"} <= set(c[\"volumes\"])
 '" _ "$CJSON"
 check feat-001/AC-18 "README: converter section" bash -c 'grep -q "^### Converter (chg-005)" README.md && grep -q "practice-convert" README.md'
 
-# ---- feat-001/AC-19 (chg-006, chg-011): gandalf service — internal-only, one volume, exact non-secret env, capped
+# ---- feat-001/AC-19 (chg-006, chg-011, chg-012): gandalf service — internal network to caddy plus its own route out, one volume, exact non-secret env, capped
 check feat-001/AC-19 "gandalf service shape" bash -c "echo \"\$1\" | python3 -c '
 import json,sys
 c=json.load(sys.stdin); g=c[\"services\"][\"gandalf\"]
@@ -151,10 +151,12 @@ assert g.get(\"container_name\")==\"gandalf\" and g.get(\"restart\")==\"unless-s
 assert g[\"build\"][\"context\"]==\"/opt/gandalf/app\" and not g[\"build\"].get(\"dockerfile_inline\")
 assert not g.get(\"ports\"), g.get(\"ports\")
 assert [str(x) for x in g.get(\"expose\",[])]==[\"3000\"], g.get(\"expose\")
-assert list(g[\"networks\"])==[\"gandalf\"], g[\"networks\"]
+assert sorted(g[\"networks\"])==[\"gandalf\",\"gandalf-out\"], g[\"networks\"]
 assert c[\"networks\"][\"gandalf\"].get(\"internal\") is True
+assert not c[\"networks\"][\"gandalf-out\"].get(\"internal\")
 for k,v in c[\"services\"].items():
     if k not in (\"caddy\",\"gandalf\"): assert \"gandalf\" not in (v.get(\"networks\") or {}), k
+    if k != \"gandalf\": assert \"gandalf-out\" not in (v.get(\"networks\") or {}), k
 assert g[\"environment\"]=={\"NODE_ENV\":\"production\",\"HOST\":\"0.0.0.0\",\"PORT\":\"3000\",\"DATABASE_PATH\":\"/data/gandalf.db\",\"TRUST_PROXY\":\"1\"}, g[\"environment\"]
 assert not g.get(\"env_file\"), \"gandalf needs no secret\"
 v=g[\"volumes\"]
