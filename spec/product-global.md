@@ -27,9 +27,8 @@ nightly backup.
   in-container socket, copied home and verified again before it lands in Dropbox (never `sqlite3`,
   never a copy of the live file). Practice scores and their MusicXML are private: delivered to the
   box over SSH, never in this repository or an image.
-  Gandalf's database (chg-006) is backed up nightly by the running app's own online snapshot,
-  copied home and verified again before it lands in Dropbox (never a copy of the live file); its
-  image files are copied additively (content-hashed names, never deleted at home).
+  Gandalf's database (chg-011) is deliberately not backed up: a rebuild or a lost volume starts it
+  empty.
 
 ## Product invariants
 - The IP address 187.124.159.132 does not change across rebuilds.
@@ -47,7 +46,8 @@ nightly backup.
   fiddlesticks.vawagners.cloud (static), tiamat.vawagners.cloud (static, from the host path
   `/var/www/tiamat`, delivered by the Tiamat wiki's `deploy.sh`), practice.vawagners.cloud (Caddy
   basic auth, then proxy to practice:8770 on an internal-only network; chg-003), gandalf.vawagners.cloud
-  (proxy to gandalf:3000 on an internal-only network; the app's own accounts; chg-006),
+  (proxy to gandalf:3000 on an internal-only network; the app's own accounts; delivered by the gandalf
+  repo's deploy workflow through a forced-command key; chg-006, chg-011),
   factory.vawagners.cloud (proxy to aint-farm:3000; GitHub App webhooks verified by the app; chg-007),
   empirica.vawagners.cloud (static, `sites/empirica`, delivered by the empirica repo's deploy; chg-010).
 - A blank box can clone millwright without any credential.

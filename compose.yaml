@@ -220,13 +220,14 @@ services:
     cpus: 1.0
     pids_limit: 64
 
-  # chg-006: Gandalf, a tabletop GM/Player app at gandalf.vawagners.cloud. It has its own accounts (the GM
-  # and Players sign in in the app), so Caddy adds TLS only. Code arrives as a `git archive` of a reviewed
-  # Gandalf commit in /opt/gandalf/app (its deploy/deploy.sh); the image builds from that tree's own
-  # multi-stage Dockerfile (base image pinned there by digest), as practice-convert does. The app owns
-  # gandalf.db (SQLite, WAL); backups go through its CLI (scripts/gandalf-backup.sh). No secret, no env_file.
+  # chg-006, chg-011: Gandalf at gandalf.vawagners.cloud, a Fastify + React app with its own email/password
+  # accounts (SQLite), so Caddy adds TLS only. Code arrives from the gandalf repo's deploy workflow on every
+  # push to main: a `git archive` piped over its forced-command SSH key into scripts/gandalf-deploy.sh, which
+  # unpacks it into /opt/gandalf/releases/<sha>, points /opt/gandalf/app at it and runs
+  # `up -d --build gandalf`. The image builds from that tree's own multi-stage Dockerfile, as
+  # practice-convert does. No secret, no env_file; gandalf.db is not backed up (decided with chg-011).
   gandalf:
-    # Stable name: gandalf-backup.sh `docker exec gandalf …`.
+    # Stable name: gandalf-deploy.sh's health check, `docker exec gandalf …`.
     container_name: gandalf
     build:
       context: /opt/gandalf/app
@@ -234,27 +235,25 @@ services:
     init: true
     environment:
       # None of these is a secret.
-      PUBLIC_ORIGIN: https://gandalf.vawagners.cloud
-      # Session cookies are Secure (served over HTTPS).
-      COOKIE_SECURE: "true"
-      # Exactly one proxy (caddy) in front: sign-in, join and pairing limits see the client's address.
-      # Only caddy shares the internal network, and Caddy replaces any client X-Forwarded-For.
+      # production makes the session cookie Secure (served over HTTPS).
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_PATH: /data/gandalf.db
+      # Exactly one proxy (caddy) in front, so the app sees the client's address. Only caddy shares the
+      # internal network, and Caddy replaces any client X-Forwarded-For.
       TRUST_PROXY: "1"
-      # AI drafts come from the GM's own paired runner (it connects out to wss://…/api/worker); no API key.
-      GANDALF_AI_PROVIDER: session
-      # One library image import at a time: a 16384² image can take 1.5–2 GB while it is processed.
-      IMPORT_RUNNING: "1"
     volumes:
-      # gandalf.db and assets/ (content-addressed image files). Local volume: SQLite needs a local filesystem.
-      - gandalf-data:/data
+      # gandalf.db (SQLite). The image makes /data owned by uid 1000, so a fresh volume inherits that.
+      # Local volume: SQLite needs a local filesystem.
+      - gandalf-db:/data
     networks:
       - gandalf
     expose:
       - "3000"
-    # Box: 2 cores, 7.8 GB, swap off limits (memswap_limit). Room for one large import; keep it from
-    # crowding the others.
-    mem_limit: 2560m
-    memswap_limit: 2560m
+    # Box: 2 cores, 7.8 GB, swap off limits (memswap_limit).
+    mem_limit: 512m
+    memswap_limit: 512m
     cpus: 1.0
 
   # chg-007: aint-farm, the software factory's orchestrator, at factory.vawagners.cloud. GitHub sends
@@ -334,8 +333,7 @@ volumes:
   # chg-005: the converter spool (transient jobs only; never backed up).
   practice-convert-in:
   practice-convert-out:
-  # chg-006: Gandalf's database and image files. Backed up nightly through the app plus an additive
-  # copy of new image files (scripts/gandalf-backup.sh).
-  gandalf-data:
-  # chg-007: aint-farm's database (factory.db). Backed up nightly through the app (chg-009, backup.sh step 6).
+  # chg-011: the new Gandalf's database (gandalf.db). Not backed up, by decision.
+  gandalf-db:
+  # chg-007: aint-farm's database (factory.db). Backed up nightly through the app (chg-009, backup.sh step 5).
   aint-farm-data:

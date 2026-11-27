@@ -146,11 +146,9 @@ practice.vawagners.cloud {
 	}
 }
 
-# chg-006: Gandalf. Its own accounts: the GM and Players sign in in the app, so nothing here
-# authenticates. Caddy terminates TLS and proxies, WebSockets included (the live table and the GM's
-# AI runner at /api/worker). Host passes through unchanged (the app compares Origin with Host).
-# Caddy replaces any client X-Forwarded-For with the real address; the app trusts exactly one hop
-# (TRUST_PROXY=1 in compose.yaml). No size limit here: library uploads are limited by the app.
+# chg-006, chg-011: Gandalf. Its own email/password accounts, so nothing here authenticates. Caddy
+# terminates TLS and proxies; Host passes through unchanged. Caddy replaces any client X-Forwarded-For
+# with the real address; the app trusts exactly one hop (TRUST_PROXY=1 in compose.yaml).
 gandalf.vawagners.cloud {
 	header {
 		Strict-Transport-Security "max-age=31536000"

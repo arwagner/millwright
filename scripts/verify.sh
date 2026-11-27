@@ -143,40 +143,43 @@ assert {\"practice-convert-in\",\"practice-convert-out\"} <= set(c[\"volumes\"])
 '" _ "$CJSON"
 check feat-001/AC-18 "README: converter section" bash -c 'grep -q "^### Converter (chg-005)" README.md && grep -q "practice-convert" README.md'
 
-# ---- feat-001/AC-19 (chg-006): gandalf service — internal-only, one volume, exact non-secret env, capped
+# ---- feat-001/AC-19 (chg-006, chg-011): gandalf service — internal-only, one volume, exact non-secret env, capped
 check feat-001/AC-19 "gandalf service shape" bash -c "echo \"\$1\" | python3 -c '
 import json,sys
 c=json.load(sys.stdin); g=c[\"services\"][\"gandalf\"]
 assert g.get(\"container_name\")==\"gandalf\" and g.get(\"restart\")==\"unless-stopped\" and g.get(\"init\") is True
 assert g[\"build\"][\"context\"]==\"/opt/gandalf/app\" and not g[\"build\"].get(\"dockerfile_inline\")
 assert not g.get(\"ports\"), g.get(\"ports\")
+assert [str(x) for x in g.get(\"expose\",[])]==[\"3000\"], g.get(\"expose\")
 assert list(g[\"networks\"])==[\"gandalf\"], g[\"networks\"]
 assert c[\"networks\"][\"gandalf\"].get(\"internal\") is True
 for k,v in c[\"services\"].items():
     if k not in (\"caddy\",\"gandalf\"): assert \"gandalf\" not in (v.get(\"networks\") or {}), k
-assert g[\"environment\"]=={\"PUBLIC_ORIGIN\":\"https://gandalf.vawagners.cloud\",\"COOKIE_SECURE\":\"true\",\"TRUST_PROXY\":\"1\",\"GANDALF_AI_PROVIDER\":\"session\",\"IMPORT_RUNNING\":\"1\"}, g[\"environment\"]
+assert g[\"environment\"]=={\"NODE_ENV\":\"production\",\"HOST\":\"0.0.0.0\",\"PORT\":\"3000\",\"DATABASE_PATH\":\"/data/gandalf.db\",\"TRUST_PROXY\":\"1\"}, g[\"environment\"]
 assert not g.get(\"env_file\"), \"gandalf needs no secret\"
 v=g[\"volumes\"]
-assert len(v)==1 and v[0][\"type\"]==\"volume\" and v[0][\"source\"]==\"gandalf-data\" and v[0][\"target\"]==\"/data\", v
-assert int(g[\"mem_limit\"])==2560*2**20 and int(g[\"memswap_limit\"])==int(g[\"mem_limit\"]) and float(g[\"cpus\"])==1.0
-assert \"gandalf-data\" in c[\"volumes\"]
+assert len(v)==1 and v[0][\"type\"]==\"volume\" and v[0][\"source\"]==\"gandalf-db\" and v[0][\"target\"]==\"/data\", v
+assert int(g[\"mem_limit\"])==512*2**20 and int(g[\"memswap_limit\"])==int(g[\"mem_limit\"]) and float(g[\"cpus\"])==1.0
+assert \"gandalf-db\" in c[\"volumes\"] and \"gandalf-data\" not in c[\"volumes\"]
 '" _ "$CJSON"
 
 # ---- feat-001/AC-20 (chg-006): gandalf site — HSTS, one plain proxy, no auth, no header rewriting
 check feat-001/AC-20 "gandalf block" bash -c 'b=$(sed -n "/^gandalf.vawagners.cloud {/,/^}/p" caddy/Caddyfile); grep -q "Strict-Transport-Security \"max-age=31536000\"" <<<"$b" && grep -q "reverse_proxy gandalf:3000" <<<"$b" && [ "$(grep -c reverse_proxy <<<"$b")" = 1 ] && ! grep -qE "basic_auth|header_up|trusted_proxies" <<<"$b"'
 
-# ---- feat-001/AC-21 (chg-006): gandalf backup through the app, verified, additive; restore script
-check feat-001/AC-21 "bash -n + executable gandalf scripts" bash -c 'for s in gandalf-backup gandalf-restore; do bash -n scripts/$s.sh && test -x scripts/$s.sh || exit 1; done'
-check feat-001/AC-21 "backup asks the running app, never the live file" bash -c 'grep -q "docker exec \"\$CONTAINER\" node src/server/cli.ts backup" scripts/gandalf-backup.sh && ! grep -E "^[^#]*(cat|cp|rsync)[^#]*/data/gandalf\.db" scripts/gandalf-backup.sh | grep .'
-check feat-001/AC-21 "backup re-verifies sha256, integrity, counts, asset names; manifest last" bash -c 'grep -q "hashlib.sha256" scripts/gandalf-backup.sh && grep -q "PRAGMA integrity_check" scripts/gandalf-backup.sh && grep -q "__drizzle_migrations" scripts/gandalf-backup.sh && grep -q "image file(s) named by the snapshot are missing" scripts/gandalf-backup.sh && [ "$(grep -n "^mv -n" scripts/gandalf-backup.sh | tail -1 | grep -c MAN)" = 1 ]'
-check feat-001/AC-21 "image files additive only, no in-flight .tmp (no --delete anywhere)" bash -c 'for s in gandalf-backup gandalf-restore; do grep -q -- "--ignore-existing --exclude '"'"'\*.tmp'"'"'" scripts/$s.sh || exit 1; done && ! grep -q -- "--delete" scripts/gandalf-backup.sh scripts/gandalf-restore.sh'
-check feat-001/AC-21 "skips only without data; fails unreachable or stopped-with-data" bash -c 'grep -q "cannot reach the box" scripts/gandalf-backup.sh && grep -q "holds no gandalf.db yet" scripts/gandalf-backup.sh && grep -q "gandalf.db exists on the box but the gandalf container is" scripts/gandalf-backup.sh && grep -q "ServerAliveInterval=30" scripts/gandalf-backup.sh'
-check feat-001/AC-21 "backup.sh runs practice then gandalf, both always" bash -c 'p=$(grep -n "practice-backup.sh\" \"\$DEST/practice\" || rc=1" scripts/backup.sh | cut -d: -f1); g=$(grep -n "gandalf-backup.sh\" \"\$DEST/gandalf\" || rc=1" scripts/backup.sh | cut -d: -f1); [ -n "$p" ] && [ -n "$g" ] && [ "$p" -lt "$g" ] && grep -q "^exit \$rc" scripts/backup.sh'
-check feat-001/AC-21 "restore checks every named image is on the box before switching" grep -q "the snapshot names are not on the box" scripts/gandalf-restore.sh
-check feat-001/AC-21 "restore: fails closed on the running check; one box-side switch, checked (sha256, no -wal/-shm)" bash -c 'grep -qF "ps -a --format '"'"'{{.State}}'"'"' gandalf) || {" scripts/gandalf-restore.sh && grep -qF "created|exited) ;;" scripts/gandalf-restore.sh && grep -q "rerun with --replace" scripts/gandalf-restore.sh && grep -q "/data/replaced-" scripts/gandalf-restore.sh && grep -qF "SAID=\$(run sh -s -- " scripts/gandalf-restore.sh && grep -q "appeared beside the new database" scripts/gandalf-restore.sh'
+# ---- feat-001/AC-21 (chg-006, chg-011): Gandalf is not backed up, by decision
+check feat-001/AC-21 "no gandalf backup or restore script" bash -c '! test -e scripts/gandalf-backup.sh && ! test -e scripts/gandalf-restore.sh'
+check feat-001/AC-21 "backup.sh no longer mentions gandalf" bash -c '! grep -qi gandalf scripts/backup.sh'
 
-# ---- feat-001/AC-22 (chg-006): README covers Gandalf delivery, backup, cutover, re-pair, rollback
-check feat-001/AC-22 "README gandalf section" bash -c 'grep -q "^## Gandalf" README.md && grep -q "up --no-start gandalf" README.md && grep -q "gandalf-restore.sh --assets-only" README.md && grep -q -- "--origin https://gandalf.vawagners.cloud" README.md && grep -q "^### Rollback (back to the Mac)" README.md'
+# ---- feat-001/AC-22 (chg-006, chg-011): README covers Gandalf auth, network, data, delivery and the deploy key
+check feat-001/AC-22 "README gandalf section" bash -c 'grep -q "^## Gandalf" README.md && grep -q "gandalf-db" README.md && grep -q "\.github/workflows/deploy.yml" README.md && grep -qF "command=\"/srv/millwright/scripts/gandalf-deploy.sh\",restrict ssh-ed25519" README.md && grep -q "DEPLOY_SSH_KEY" README.md && grep -q "DEPLOY_KNOWN_HOSTS" README.md'
+check feat-001/AC-22 "README: no old Gandalf backup, restore or cutover" bash -c '! grep -qE "gandalf-(backup|restore)|back to the Mac|re-pair" README.md'
+
+# ---- feat-001/AC-29 (chg-011): gandalf-deploy.sh, the forced command of the gandalf repo's deploy key
+check feat-001/AC-29 "deploy script exists, executable, bash -n" bash -c 'test -x scripts/gandalf-deploy.sh && bash -n scripts/gandalf-deploy.sh'
+check feat-001/AC-29 "shellcheck clean (skipped when shellcheck is absent)" bash -c '! command -v shellcheck || shellcheck scripts/gandalf-deploy.sh'
+check feat-001/AC-29 "refuses anything but deploy <40 hex> with exit 2, touching nothing" bash -c 'T=$(mktemp -d); h=0123456789abcdef0123456789abcdef01234567; for c in "" "deploy" "deploy abc" "deploy ${h}0" "deploy 0123456789ABCDEF0123456789ABCDEF01234567" "deploy $h; ls" "deploy $h " " deploy $h" "rollback $h" "deploy
+$h"; do SSH_ORIGINAL_COMMAND="$c" GANDALF_ROOT="$T/g" MILLWRIGHT_DIR="$T" scripts/gandalf-deploy.sh </dev/null >/dev/null 2>&1; [ $? = 2 ] || exit 1; done; ! test -e "$T/g"'
+check feat-001/AC-29 "lock, temp dir + mv, atomic switch, compose up, health, rollback, log, prune 5" bash -c 'f=scripts/gandalf-deploy.sh; grep -q "flock" $f && grep -q "deploy.lock" $f && grep -q "mktemp -d \"\$RELEASES/" $f && grep -q "mv -T \"\$INCOMING\" \"\$REL\"" $f && grep -q "ln -sfn" $f && grep -q "mv -T \"\$ROOT/.app.new\" \"\$APP\"" $f && grep -qF "docker compose -f \"\$MILLWRIGHT/compose.yaml\" up -d --build gandalf" $f && grep -qF "http://127.0.0.1:3000/api/health" $f && grep -q "record \"rolled back\"" $f && grep -q "record ok" $f && grep -q "^KEEP=5" $f && grep -q "deploys.log" $f'
 
 # ---- feat-001/AC-23 (chg-007, chg-008, chg-009): aint-farm service — default network (it calls GitHub), one volume,
 # its secrets from /srv/secrets only (env file + read-only key mount), the Docker socket with the docker group, capped
@@ -218,7 +221,7 @@ check feat-001/AC-26 "README aint-farm section" bash -c 'grep -q "^## Aint-farm"
 
 # ---- feat-001/AC-27 (chg-009): aint-farm's database backed up nightly through the app, never the live file
 check feat-001/AC-27 "aint-farm backup script" bash -c 'bash -n scripts/aint-farm-backup.sh && test -x scripts/aint-farm-backup.sh && grep -q "docker exec aint-farm sh -c .*factory backup" scripts/aint-farm-backup.sh && grep -q "PRAGMA integrity_check" scripts/aint-farm-backup.sh && ! grep -E "^[^#]*(cat|cp|rsync)[^#]*/data/factory\.db" scripts/aint-farm-backup.sh | grep .'
-check feat-001/AC-27 "backup.sh runs it after gandalf, always" bash -c 'g=$(grep -n "gandalf-backup.sh\" \"\$DEST/gandalf\" || rc=1" scripts/backup.sh | cut -d: -f1); a=$(grep -n "aint-farm-backup.sh\" \"\$DEST/aint-farm\" || rc=1" scripts/backup.sh | cut -d: -f1); [ -n "$g" ] && [ -n "$a" ] && [ "$g" -lt "$a" ]'
+check feat-001/AC-27 "backup.sh runs it after practice, both always" bash -c 'p=$(grep -n "practice-backup.sh\" \"\$DEST/practice\" || rc=1" scripts/backup.sh | cut -d: -f1); a=$(grep -n "aint-farm-backup.sh\" \"\$DEST/aint-farm\" || rc=1" scripts/backup.sh | cut -d: -f1); [ -n "$p" ] && [ -n "$a" ] && [ "$p" -lt "$a" ] && grep -q "^exit \$rc" scripts/backup.sh'
 check feat-001/AC-8 "no aint-farm data tracked" bash -c '! git ls-files | grep -E "(^|/)factory[^/]*\.db$|\.pem$" | grep .'
 
 # ---- feat-001/AC-14 (chg-003): practice site behind basic auth; credentials only from /srv/secrets

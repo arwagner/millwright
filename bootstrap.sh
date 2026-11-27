@@ -29,7 +29,7 @@ ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
 
-# --- Swap: 4 GB, so a burst (an aint-farm agent run beside a Gandalf import) slows down instead of
+# --- Swap: 4 GB, so a burst (an aint-farm agent run beside an image build) slows down instead of
 # being killed. Capped containers set memswap_limit = mem_limit and never use it (chg-007).
 if ! swapon --show=NAME --noheadings | grep -qx /swapfile; then
   [ -f /swapfile ] || { fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile; }
