@@ -24,5 +24,5 @@ network. No accounts, no data, no secret on the box, nothing to back up.
 
 ## Status
 - [x] implemented & verified offline (verify.sh)
-- [ ] live: DNS, pull + recreate caddy, deploy key and secrets, first deploy
+- [x] live: DNS, pull + recreate caddy, deploy key and secrets, first deploy (2026-11-28)
 - [ ] folded into the feature's spec.md (after review)
