@@ -19,12 +19,12 @@ check feat-001/AC-1 "provider pinned = 0.1.22"      grep -q 'version = "= 0.1.22
 check feat-001/AC-1 "no hostinger_vps resource"     bash -c '! grep -q "resource \"hostinger_vps\"" terraform/*.tf'
 check feat-001/AC-1 "ssh key ref ends in .pub"      bash -c 'grep -q "file(\"~/.ssh/id_ed25519.pub\")" terraform/ssh.tf && ! grep -E "file\(.*id_ed25519\"\)" terraform/ssh.tf'
 
-# ---- feat-001/AC-2: exactly the ten records (chg-002 tiamat, chg-003 practice, chg-006 gandalf, chg-007 factory, chg-010 empirica), all -> the box IP
-check feat-001/AC-2 "exactly 10 dns records"        bash -c '[ "$(grep -c "resource \"hostinger_dns_record\"" terraform/dns.tf)" = 10 ]'
-for n in '"@"' '"www"' '"todo"' '"exploring-elan"' '"fiddlesticks"' '"tiamat"' '"practice"' '"gandalf"' '"factory"' '"empirica"'; do
+# ---- feat-001/AC-2: exactly the eleven records (chg-002 tiamat, chg-003 practice, chg-006 gandalf, chg-007 factory, chg-010 empirica, chg-013 chessalyzer), all -> the box IP
+check feat-001/AC-2 "exactly 11 dns records"        bash -c '[ "$(grep -c "resource \"hostinger_dns_record\"" terraform/dns.tf)" = 11 ]'
+for n in '"@"' '"www"' '"todo"' '"exploring-elan"' '"fiddlesticks"' '"tiamat"' '"practice"' '"gandalf"' '"factory"' '"empirica"' '"chessalyzer"'; do
   check feat-001/AC-2 "record name $n"              grep -q "name  = $n" terraform/dns.tf
 done
-check feat-001/AC-2 "all records -> 187.124.159.132" bash -c '[ "$(grep -c "value = local.ip" terraform/dns.tf)" = 10 ] && grep -q "ip   = \"187.124.159.132\"" terraform/dns.tf'
+check feat-001/AC-2 "all records -> 187.124.159.132" bash -c '[ "$(grep -c "value = local.ip" terraform/dns.tf)" = 11 ] && grep -q "ip   = \"187.124.159.132\"" terraform/dns.tf'
 
 # ---- feat-001/AC-3: bootstrap syntax + docker, ufw, keys, clone, sshd
 check feat-001/AC-3 "bash -n bootstrap.sh"          bash -n bootstrap.sh
@@ -44,7 +44,7 @@ check feat-001/AC-4 "compose config valid"          test -n "$CJSON"
 check feat-001/AC-4 "services + restart + ports only on caddy" bash -c "echo \"\$1\" | python3 -c '
 import json,sys
 s=json.load(sys.stdin)[\"services\"]
-assert set(s) == {\"caddy\",\"todo\",\"myron-api\",\"myron-bot\",\"practice\",\"practice-convert\",\"gandalf\",\"aint-farm\"}, set(s)
+assert set(s) == {\"caddy\",\"todo\",\"myron-api\",\"myron-bot\",\"practice\",\"practice-convert\",\"gandalf\",\"chessalyzer-api\",\"chessalyzer-web\",\"aint-farm\"}, set(s)
 assert all(v.get(\"restart\")==\"unless-stopped\" for v in s.values())
 assert [k for k,v in s.items() if v.get(\"ports\")] == [\"caddy\"]
 '" _ "$CJSON"
@@ -71,7 +71,7 @@ assert \"myron-auth\" in json.load(sys.stdin).get(\"volumes\",{})
 
 # ---- feat-001/AC-5: caddyfile valid, five hostnames + www redirect
 check feat-001/AC-5 "caddy validate"                docker run --rm -v "$PWD/caddy/Caddyfile":/etc/caddy/Caddyfile:ro caddy:2 caddy validate --config /etc/caddy/Caddyfile
-for h in vawagners.cloud todo.vawagners.cloud exploring-elan.vawagners.cloud fiddlesticks.vawagners.cloud tiamat.vawagners.cloud practice.vawagners.cloud gandalf.vawagners.cloud factory.vawagners.cloud empirica.vawagners.cloud; do
+for h in vawagners.cloud todo.vawagners.cloud exploring-elan.vawagners.cloud fiddlesticks.vawagners.cloud tiamat.vawagners.cloud practice.vawagners.cloud gandalf.vawagners.cloud factory.vawagners.cloud empirica.vawagners.cloud chessalyzer.vawagners.cloud; do
   check feat-001/AC-5 "site $h"                     grep -q "^$h" caddy/Caddyfile
 done
 check feat-001/AC-5 "www redirects to apex"         bash -c 'grep -A1 "^www.vawagners.cloud" caddy/Caddyfile | grep -q "redir https://vawagners.cloud"'
@@ -92,7 +92,7 @@ assert p.get(\"container_name\")==\"practice\" and p.get(\"restart\")==\"unless-
 assert not p.get(\"ports\"), p.get(\"ports\")
 assert list(p[\"networks\"])==[\"practice\"], p[\"networks\"]
 assert c[\"networks\"][\"practice\"].get(\"internal\") is True
-assert set(c[\"services\"][\"caddy\"][\"networks\"])=={\"default\",\"practice\",\"gandalf\"}
+assert set(c[\"services\"][\"caddy\"][\"networks\"])=={\"default\",\"practice\",\"gandalf\",\"chessalyzer\"}
 for k,v in c[\"services\"].items():
     if k not in (\"caddy\",\"practice\"): assert \"practice\" not in (v.get(\"networks\") or {}), k
 e=p[\"environment\"]
@@ -182,6 +182,35 @@ check feat-001/AC-29 "shellcheck clean (skipped when shellcheck is absent)" bash
 check feat-001/AC-29 "refuses anything but deploy <40 hex> with exit 2, touching nothing" bash -c 'T=$(mktemp -d); h=0123456789abcdef0123456789abcdef01234567; for c in "" "deploy" "deploy abc" "deploy ${h}0" "deploy 0123456789ABCDEF0123456789ABCDEF01234567" "deploy $h; ls" "deploy $h " " deploy $h" "rollback $h" "deploy
 $h"; do SSH_ORIGINAL_COMMAND="$c" GANDALF_ROOT="$T/g" MILLWRIGHT_DIR="$T" scripts/gandalf-deploy.sh </dev/null >/dev/null 2>&1; [ $? = 2 ] || exit 1; done; ! test -e "$T/g"'
 check feat-001/AC-29 "lock, temp dir + mv, atomic switch, compose up, health, rollback, log, prune 5" bash -c 'f=scripts/gandalf-deploy.sh; grep -q "flock" $f && grep -q "deploy.lock" $f && grep -q "mktemp -d \"\$RELEASES/" $f && grep -q "mv -T \"\$INCOMING\" \"\$REL\"" $f && grep -q "ln -sfn" $f && grep -q "mv -T \"\$ROOT/.app.new\" \"\$APP\"" $f && grep -qF "docker compose -f \"\$MILLWRIGHT/compose.yaml\" up -d --build gandalf" $f && grep -qF "http://127.0.0.1:3000/api/health" $f && grep -q "record \"rolled back\"" $f && grep -q "record ok" $f && grep -q "^KEEP=5" $f && grep -q "deploys.log" $f'
+
+# ---- feat-001/AC-30 (chg-013): chessalyzer services — internal-only, no data, no secret, exact env, capped; site; README
+check feat-001/AC-30 "chessalyzer services shape" bash -c "echo \"\$1\" | python3 -c '
+import json,sys
+c=json.load(sys.stdin); s=c[\"services\"]
+assert c[\"networks\"][\"chessalyzer\"].get(\"internal\") is True
+for k,v in s.items():
+    if k not in (\"caddy\",\"chessalyzer-api\",\"chessalyzer-web\"): assert \"chessalyzer\" not in (v.get(\"networks\") or {}), k
+for name,target,port,mem,cpu in ((\"chessalyzer-api\",\"api\",\"3001\",256,1.0),(\"chessalyzer-web\",\"web\",\"8080\",64,0.25)):
+    g=s[name]
+    assert g.get(\"container_name\")==name and g.get(\"restart\")==\"unless-stopped\", name
+    assert g[\"build\"][\"context\"]==\"/opt/chessalyzer/app\" and g[\"build\"].get(\"target\")==target, g[\"build\"]
+    assert not g.get(\"ports\") and not g.get(\"env_file\") and not g.get(\"volumes\"), name
+    assert list(g[\"networks\"])==[\"chessalyzer\"], g[\"networks\"]
+    assert [str(x) for x in g.get(\"expose\",[])]==[port], g.get(\"expose\")
+    assert int(g[\"mem_limit\"])==mem*2**20 and int(g[\"memswap_limit\"])==int(g[\"mem_limit\"]) and float(g[\"cpus\"])==cpu, name
+a=s[\"chessalyzer-api\"]
+assert a.get(\"init\") is True
+assert a[\"environment\"]=={\"NODE_ENV\":\"production\",\"HOST\":\"0.0.0.0\",\"PORT\":\"3001\"}, a[\"environment\"]
+'" _ "$CJSON"
+check feat-001/AC-30 "chessalyzer block" bash -c 'b=$(sed -n "/^chessalyzer.vawagners.cloud {/,/^}/p" caddy/Caddyfile); grep -q "Strict-Transport-Security \"max-age=31536000\"" <<<"$b" && grep -q "handle /api/\* {" <<<"$b" && grep -q "reverse_proxy chessalyzer-api:3001" <<<"$b" && grep -q "reverse_proxy chessalyzer-web:8080" <<<"$b" && [ "$(grep -c reverse_proxy <<<"$b")" = 2 ] && ! grep -qE "basic_auth|header_up|trusted_proxies" <<<"$b"'
+check feat-001/AC-30 "README chessalyzer section" bash -c 'grep -q "^## Chessalyzer" README.md && grep -qF "command=\"/srv/millwright/scripts/chessalyzer-deploy.sh\",restrict ssh-ed25519" README.md && grep -q "chessalyzer-api:3001" README.md'
+
+# ---- feat-001/AC-31 (chg-013): chessalyzer-deploy.sh, the forced command of the chessalyzer repo's deploy key
+check feat-001/AC-31 "deploy script exists, executable, bash -n" bash -c 'test -x scripts/chessalyzer-deploy.sh && bash -n scripts/chessalyzer-deploy.sh'
+check feat-001/AC-31 "shellcheck clean (skipped when shellcheck is absent)" bash -c '! command -v shellcheck || shellcheck scripts/chessalyzer-deploy.sh'
+check feat-001/AC-31 "refuses anything but deploy <40 hex> with exit 2, touching nothing" bash -c 'T=$(mktemp -d); h=0123456789abcdef0123456789abcdef01234567; for c in "" "deploy" "deploy abc" "deploy ${h}0" "deploy 0123456789ABCDEF0123456789ABCDEF01234567" "deploy $h; ls" "deploy $h " " deploy $h" "rollback $h" "deploy
+$h"; do SSH_ORIGINAL_COMMAND="$c" CHESSALYZER_ROOT="$T/c" MILLWRIGHT_DIR="$T" scripts/chessalyzer-deploy.sh </dev/null >/dev/null 2>&1; [ $? = 2 ] || exit 1; done; ! test -e "$T/c"'
+check feat-001/AC-31 "lock, temp dir + mv, atomic switch, compose up, health, rollback, log, prune 5" bash -c 'f=scripts/chessalyzer-deploy.sh; grep -q "flock" $f && grep -q "deploy.lock" $f && grep -q "/opt/chessalyzer" $f && grep -q "mktemp -d \"\$RELEASES/" $f && grep -q "mv -T \"\$INCOMING\" \"\$REL\"" $f && grep -q "ln -sfn" $f && grep -q "mv -T \"\$ROOT/.app.new\" \"\$APP\"" $f && grep -qF "docker compose -f \"\$MILLWRIGHT/compose.yaml\" up -d --build chessalyzer-api chessalyzer-web" $f && grep -qF "http://127.0.0.1:3001/api/search" $f && grep -qF "http://chessalyzer-web:8080/" $f && grep -q "record \"rolled back\"" $f && grep -q "record ok" $f && grep -q "^KEEP=5" $f && grep -q "deploys.log" $f'
 
 # ---- feat-001/AC-23 (chg-007, chg-008, chg-009): aint-farm service — default network (it calls GitHub), one volume,
 # its secrets from /srv/secrets only (env file + read-only key mount), the Docker socket with the docker group, capped

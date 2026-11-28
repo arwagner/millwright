@@ -34,7 +34,7 @@ nightly backup.
 - The IP address 187.124.159.132 does not change across rebuilds.
 - Terraform owns every DNS record for vawagners.cloud; nothing else creates or edits them. The
   record set (reconciled against the Hostinger panel 2026-08-17): A records at the apex, todo,
-  exploring-elan, fiddlesticks, tiamat (chg-002), practice (chg-003), gandalf (chg-006), factory (chg-007) and empirica (chg-010), plus www (currently a
+  exploring-elan, fiddlesticks, tiamat (chg-002), practice (chg-003), gandalf (chg-006), factory (chg-007), empirica (chg-010) and chessalyzer (chg-013), plus www (currently a
   CNAME to the apex). The panel's two
   extra records, n8n and llm, point at the box with nothing behind them — Andrew approved dropping
   both at the DNS adoption, so they are deleted and not recreated.
@@ -49,7 +49,10 @@ nightly backup.
   (proxy to gandalf:3000 on an internal-only network, with its own route out on `gandalf-out` (chg-012); the app's own accounts; delivered by the gandalf
   repo's deploy workflow through a forced-command key; chg-006, chg-011),
   factory.vawagners.cloud (proxy to aint-farm:3000; GitHub App webhooks verified by the app; chg-007),
-  empirica.vawagners.cloud (static, `sites/empirica`, delivered by the empirica repo's deploy; chg-010).
+  empirica.vawagners.cloud (static, `sites/empirica`, delivered by the empirica repo's deploy; chg-010),
+  chessalyzer.vawagners.cloud (`/api/*` to chessalyzer-api:3001, the rest to chessalyzer-web:8080, both on
+  an internal-only network; no accounts, no data; delivered by the chessalyzer repo's deploy workflow
+  through a forced-command key; chg-013).
 - A blank box can clone millwright without any credential.
 
 ## Cross-cutting constraints

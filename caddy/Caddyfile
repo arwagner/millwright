@@ -169,3 +169,19 @@ factory.vawagners.cloud {
 	encode zstd gzip
 	reverse_proxy aint-farm:3000
 }
+
+# chg-013: chessalyzer, one origin for the browser (as Vite's dev proxy gives it): /api/* to the API
+# container, everything else to the static UI container. No accounts; Caddy adds TLS and HSTS only.
+chessalyzer.vawagners.cloud {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	encode zstd gzip
+	handle /api/* {
+		reverse_proxy chessalyzer-api:3001
+	}
+	handle {
+		reverse_proxy chessalyzer-web:8080
+	}
+}

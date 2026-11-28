@@ -92,3 +92,12 @@ resource "hostinger_dns_record" "empirica" {
   value = local.ip
   ttl   = 300
 }
+
+resource "hostinger_dns_record" "chessalyzer" {
+  # chg-013: chessalyzer (proxied to its api and web containers; delivered by the chessalyzer repo's deploy workflow).
+  zone  = local.zone
+  name  = "chessalyzer"
+  type  = "A"
+  value = local.ip
+  ttl   = 300
+}

@@ -40,6 +40,8 @@ services:
       - practice
       # chg-006: the internal-only network to the gandalf app.
       - gandalf
+      # chg-013: the internal-only network to chessalyzer's api and web containers.
+      - chessalyzer
 
   todo:
     # Stable name: backup.sh and the ~/.claude.json MCP snippet `docker exec todo …`
@@ -259,6 +261,46 @@ services:
     memswap_limit: 512m
     cpus: 1.0
 
+  # chg-013: chessalyzer at chessalyzer.vawagners.cloud, two containers built from one tree: the API
+  # (Node, runs searches) and the built UI (a static file server). Caddy sends /api/* to the first and the
+  # rest to the second. Code arrives from the chessalyzer repo's deploy workflow on every push to main,
+  # through scripts/chessalyzer-deploy.sh, exactly as gandalf's does (chg-011). No accounts, no data, no
+  # secret, no route out: both sit only on the internal `chessalyzer` network.
+  chessalyzer-api:
+    # Stable name: chessalyzer-deploy.sh's health check, `docker exec chessalyzer-api …`.
+    container_name: chessalyzer-api
+    build:
+      context: /opt/chessalyzer/app
+      target: api
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+    networks:
+      - chessalyzer
+    expose:
+      - "3001"
+    # A search is CPU-bound for up to its 5 s budget; one CPU keeps a busy public site off the others.
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1.0
+
+  chessalyzer-web:
+    container_name: chessalyzer-web
+    build:
+      context: /opt/chessalyzer/app
+      target: web
+    restart: unless-stopped
+    networks:
+      - chessalyzer
+    expose:
+      - "8080"
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.25
+
   # chg-007: aint-farm, the software factory's orchestrator, at factory.vawagners.cloud. GitHub sends
   # its webhooks here, so it needs a route out (GitHub's API): it sits on the default network, as todo
   # does. Code arrives as a `git archive` of a release tag in /opt/aint-farm/app (aint-farm's
@@ -315,6 +357,9 @@ networks:
     internal: true
   # chg-012: Gandalf's route out. Only gandalf is attached, so it reaches the internet but no other service.
   gandalf-out:
+  # chg-013: internal — no route out, no host port; only caddy and the two chessalyzer containers are attached.
+  chessalyzer:
+    internal: true
 
 volumes:
   todo-data:

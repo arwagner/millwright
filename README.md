@@ -18,18 +18,19 @@ no credentials. Secrets live in Dropbox, never here.
 | practice.vawagners.cloud | basic auth or the sign-in cookie, then proxy to practice:8770 (piano practice app; see [Practice](#practice)) |
 | gandalf.vawagners.cloud | proxy to gandalf:3000; the app's own accounts (delivered by the gandalf repo's deploy workflow on every push to main; see [Gandalf](#gandalf)) |
 | factory.vawagners.cloud | proxy to aint-farm:3000 (the software factory's orchestrator; see [Aint-farm](#aint-farm)) |
+| chessalyzer.vawagners.cloud | `/api/*` to chessalyzer-api:3001, the rest to chessalyzer-web:8080 (delivered by the chessalyzer repo's deploy workflow on every push to main; see [Chessalyzer](#chessalyzer)) |
 
 ## Layout
 
 ```
 terraform/        DNS records, SSH key, post-install script (NEVER the VPS subscription)
 bootstrap.sh      blank box -> Compose host (4 GB swap, docker, ufw, sshd hardening, clone)
-compose.yaml      caddy, todo, myron-api, myron-bot, practice, practice-convert, gandalf, aint-farm; litellm commented out
+compose.yaml      caddy, todo, myron-api, myron-bot, practice, practice-convert, gandalf, chessalyzer-api, chessalyzer-web, aint-farm; litellm commented out
 caddy/Caddyfile   TLS (ACME), static sites, reverse proxies
 caddy/practice-signin/  the practice sign-in page (chg-004), mounted into caddy
 sites/            vawagners static content; fiddlesticks and empirica are deployed here by their own repos (git-ignored), tiamat lives in its own repo
 litellm/          cold storage; every key comes from env
-scripts/          rebuild.sh, backup.sh, verify.sh, launchd plist; practice-{backup,restore,auth}.sh; gandalf-deploy.sh (the gandalf deploy key's forced command)
+scripts/          rebuild.sh, backup.sh, verify.sh, launchd plist; practice-{backup,restore,auth}.sh; gandalf-deploy.sh and chessalyzer-deploy.sh (those repos' deploy keys' forced commands)
 spec/             spec-flow workspace (specs, plans, gates)
 ```
 
@@ -56,8 +57,8 @@ spec/             spec-flow workspace (specs, plans, gates)
    `aint-farm-github-app.pem`), then
    `chmod 700 /srv/secrets && chmod 600 /srv/secrets/*.env /srv/secrets/*.pem`, and give aint-farm's key to its
    container user: `chown 1000:1000 /srv/secrets/aint-farm-github-app.pem && chmod 400 /srv/secrets/aint-farm-github-app.pem`.
-   Add the gandalf deploy key's line to root's `authorized_keys` (see [Gandalf](#gandalf)), and update the
-   gandalf repo's `DEPLOY_KNOWN_HOSTS` if the box's host key changed.
+   Add the gandalf and chessalyzer deploy keys' lines to root's `authorized_keys` (see [Gandalf](#gandalf),
+   [Chessalyzer](#chessalyzer)), and update both repos' `DEPLOY_KNOWN_HOSTS` if the box's host key changed.
 7. Restore data: copy the `todo.db` snapshot into the `todo-data` volume; untar the cert backup
    into the `caddy-data` volume (skips Let's Encrypt reissue — five duplicate certs/week limit).
    Nothing restores `myron-auth` (exploring-elan's logins) — it is deliberately not backed up, so
@@ -65,11 +66,12 @@ spec/             spec-flow workspace (specs, plans, gates)
    Practice: `scripts/practice-restore.sh <newest backup/practice/practice-….sqlite>` (laptop; the
    practice service is not running yet), which verifies the pair, imports it and restores it.
    Gandalf: nothing to restore (not backed up, by decision); it starts with an empty database.
-8. Gandalf first: push to main in the gandalf repo, or re-run its last deploy workflow (it builds and starts
-   gandalf; until it has run there is no `/opt/gandalf/app`, so the next command could not build gandalf).
+8. Gandalf and chessalyzer first: push to main in each repo, or re-run its last deploy workflow (each builds
+   and starts its own containers; until it has run there is no `/opt/gandalf/app` or `/opt/chessalyzer/app`,
+   so the next command could not build them).
    Then `cd /srv/millwright && docker compose up -d --build` (this also builds practice-convert, which
    downloads the pinned MuseScore AppImage from GitHub).
-9. Check each hostname over HTTPS (practice: 401 without credentials, whose body links `/signin`; `/signin` 200; the app with them; gandalf: the sign-in page; `/api/health` answers 200; factory: `/health` answers 200); on the box,
+9. Check each hostname over HTTPS (practice: 401 without credentials, whose body links `/signin`; `/signin` 200; the app with them; gandalf: the sign-in page; `/api/health` answers 200; chessalyzer: the page, and a `QUERY /api/search` answers 200; factory: `/health` answers 200); on the box,
    `ps axww | grep TODO_TOKEN` must find nothing and `pm2`/`nginx`/`ollama` must not exist.
 
 ## Nightly backup
@@ -126,6 +128,7 @@ Names, for the grep in `scripts/verify.sh`:
 | practice-auth.env | `PRACTICE_AUTH_USER`, `PRACTICE_AUTH_HASH` (bcrypt, single-quoted), `PRACTICE_SESSION_SECRET` (64 hex, the sign-in cookie) | caddy, for practice.vawagners.cloud |
 | aint-farm.env | `GITHUB_APP_ID`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_PRIVATE_KEY_PATH` (`/run/secrets/github-app.pem`), `FACTORY_SECRET_KEY` (32 bytes base64; seals what `factory.db` stores, signs run-page login cookies), `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` (the App's OAuth client, for run-page login), `FACTORY_URL` (`https://factory.vawagners.cloud`), `OPERATOR_ISSUE` (`arwagner/aint-farm#14`, where the factory pings the operator) | aint-farm |
 | aint-farm-github-app.pem | the GitHub App's private key (a file, mounted read-only at `/run/secrets/github-app.pem`; owned by uid 1000, mode 400, so the container's `node` user can read it) | aint-farm |
+| (none) | — | chessalyzer: no secret on the box. Its deploy key's private half is the chessalyzer repo's `DEPLOY_SSH_KEY` secret (GitHub), not in Dropbox |
 | (none) | — | gandalf: needs no secret on the box; its accounts live in `gandalf.db`. Its deploy key's private half is the gandalf repo's `DEPLOY_SSH_KEY` secret (GitHub), not in Dropbox |
 
 ## Known risks
@@ -289,6 +292,43 @@ Install the key (once, and again after a rebuild):
 - `DEPLOY_SSH_KEY`: the private half of the deploy key, a secret in the gandalf repo. Its public half is in
   root's `~/.ssh/authorized_keys` on the box, locked to the deploy script:
   `command="/srv/millwright/scripts/gandalf-deploy.sh",restrict ssh-ed25519 ... gandalf-deploy`.
+- `DEPLOY_KNOWN_HOSTS`: the box's host keys, from `ssh-keyscan 187.124.159.132`.
+
+## Chessalyzer
+
+Chessalyzer (chg-013), a tool for studying chess search algorithms (code in the chessalyzer repo,
+github.com/arwagner/chessalyzer). Two images build on the box from that repo's one `Dockerfile`: target
+`api` (the Node server, which runs searches) and target `web` (the built Vite UI behind `caddy file-server`).
+
+- **Auth**: none; the site is public. Caddy adds TLS and HSTS only.
+- **Routing**: one origin for the browser: Caddy sends `/api/*` to `chessalyzer-api:3001` and everything else
+  to `chessalyzer-web:8080`.
+- **Network**: both containers are on the internal `chessalyzer` network only (with caddy): no host port,
+  no route out. Neither needs one.
+- **Data**: none. Nothing to back up.
+- **Limits**: a search can use one CPU for up to its 5 s budget, so the api is capped at one CPU and
+  256 MB (no swap); web at a quarter CPU and 64 MB.
+
+### Delivery
+
+The chessalyzer repo's `.github/workflows/deploy.yml` runs its checks and then deploys every push to main,
+exactly as gandalf's does:
+
+```
+git archive --format=tar <sha> | ssh -i key root@187.124.159.132 deploy <sha>
+```
+
+The key is locked to `scripts/chessalyzer-deploy.sh`, a copy of `gandalf-deploy.sh` (keep the two in step)
+with its own root, `/opt/chessalyzer` (`releases/<sha>`, the `app` symlink, `deploy.lock`, `deploys.log`).
+It runs `docker compose up -d --build chessalyzer-api chessalyzer-web` and is healthy when the api answers a
+1 ms search and the page loads from web; otherwise it rolls back to the previous release. To redeploy, re-run
+the workflow; to go back by hand, revert on main and push.
+
+Install the key (once, and again after a rebuild):
+
+- `DEPLOY_SSH_KEY`: the private half of the deploy key, a secret in the chessalyzer repo. Its public half is
+  in root's `~/.ssh/authorized_keys` on the box, locked to the deploy script:
+  `command="/srv/millwright/scripts/chessalyzer-deploy.sh",restrict ssh-ed25519 ... chessalyzer-deploy`.
 - `DEPLOY_KNOWN_HOSTS`: the box's host keys, from `ssh-keyscan 187.124.159.132`.
 
 ## Aint-farm
